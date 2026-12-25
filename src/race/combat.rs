@@ -83,8 +83,8 @@ impl Effect {
 }
 
 impl Driver {
-    pub fn copter_pos(&self, i: usize) -> Vec2 {
-        self.sight + Vec2::new((i as f32 - 1.5) * 3., 7.)
+    pub fn copter_pos(&self, _i: usize) -> Vec2 {
+        self.heli
     }
 
     fn hit(&mut self, damage: i32, kick: Vec2, skid: f32) {
@@ -211,7 +211,11 @@ impl Race {
         };
         let target = self.nearest(i, sight, 3.8, |_| true);
         let intercept = target.map(|j| self.drivers[j].pos + self.drivers[j].velocity * 0.25);
+        let escort = sight - self.chase * 7. + self.chase.perp() * (i as f32 - 1.5) * 3.;
+        let feed = leader.velocity;
         let pilot = &mut self.drivers[i];
+        pilot.flight += (feed + (escort - pilot.heli) * 4. - pilot.flight) * DT * 7.;
+        pilot.heli += pilot.flight.clamp_length_max(40.) * DT;
         pilot.sight = sight;
         pilot.cooldown = (pilot.cooldown - DT).max(0.);
         pilot.aim(target);

@@ -51,6 +51,7 @@ pub fn palette(
 
 #[derive(Component)]
 pub enum Actor {
+    Mount(usize, f32),
     Prop(usize),
     Car(usize),
     Copter(usize),
@@ -120,6 +121,22 @@ pub fn setup(
                         .with_scale(Vec3::splat(scale)),
                 ));
             });
+        for sign in [-1., 1.] {
+            commands
+                .spawn((
+                    Actor::Mount(i, sign),
+                    Mesh3d(cube.clone()),
+                    MeshMaterial3d(black.clone()),
+                    Visibility::Hidden,
+                ))
+                .with_children(|c| {
+                    c.spawn((
+                        Mesh3d(cube.clone()),
+                        MeshMaterial3d(gold.clone()),
+                        Transform::from_xyz(0., 0., -0.4).with_scale(Vec3::new(1.1, 1.1, 0.17)),
+                    ));
+                });
+        }
         let paint = mats.add(rgb(PAINT[i]));
         commands
             .spawn((Actor::Copter(i), Transform::default(), Visibility::Hidden))
@@ -236,6 +253,26 @@ pub fn update(
     for (actor, mut transform, mut vis) in &mut actors {
         *vis = Visibility::Visible;
         match *actor {
+            Actor::Mount(i, sign) => {
+                use crate::race::Weapon;
+                let d = &race.drivers[i];
+                if d.out || d.weapon.is_none() {
+                    *vis = Visibility::Hidden;
+                    continue;
+                }
+                let (yaw, width, len) = match d.weapon.unwrap() {
+                    Weapon::Gun => (0., 0.19, 1.5),
+                    Weapon::Shotgun => (sign * 1.89, 0.29, 1.2),
+                    Weapon::Seeker => (0., 0.37, 1.75),
+                    Weapon::Barrels | Weapon::Mines => (PI, 0.45, 0.75),
+                };
+                let rot = Quat::from_rotation_y(-d.heading)
+                    * Quat::from_rotation_z(d.air * TAU + d.lean.x);
+                transform.translation = xyz(d.pos, d.height())
+                    + rot * Vec3::new(sign * 0.72, 0.86, if yaw == PI { 1. } else { 0. });
+                transform.rotation = rot * Quat::from_rotation_y(-yaw);
+                transform.scale = Vec3::new(width, width, len);
+            }
             Actor::Prop(i) => {
                 if let Some(Some(p)) = race.props.get(i) {
                     transform.translation = xyz(*p, race.track.elevation(*p) + 0.62);
@@ -315,7 +352,15 @@ pub fn update(
                 race.drivers[j].pos,
                 race.track.elevation(race.drivers[j].pos) + 1.4,
             );
-            gizmos.circle(horizontal(pos), 3.7 - frac * 1.45, rgb(PAINT[i]));
+            let c = if frac >= 1. {
+                rgb(0xff2424)
+            } else {
+                rgb(PAINT[i])
+            };
+            gizmos.circle(horizontal(pos), 3.7 - frac * 1.45, c);
+            for axis in [Vec3::X, Vec3::Z, -Vec3::X, -Vec3::Z] {
+                gizmos.line(pos + axis * 2., pos + axis * 2.7, c);
+            }
         }
     }
     for e in &race.effects {
@@ -443,6 +488,16 @@ pub fn ordnance(
                 let nose = xyz(*pos, race.track.elevation(*pos) + 1.);
                 cylinder(nose - axis * 0.7, axis, 0.44, 1.4, &models.white);
                 cylinder(nose, axis, 0.46, 0.42, &models.red);
+                for k in 0..7 {
+                    let t = k as f32;
+                    gizmos
+                        .sphere(
+                            nose - axis * (2. + t * 0.58) + Vec3::Y * t * 0.08,
+                            0.1 + t * 0.06,
+                            Color::srgba(1., 0.86, 0.65, 0.7 - t * 0.09),
+                        )
+                        .resolution(6);
+                }
                 gizmos.line(nose - axis * 1.4, nose - axis * 2.7, rgb(0xff7926));
             }
         }

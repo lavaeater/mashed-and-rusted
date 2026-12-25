@@ -41,6 +41,8 @@ pub struct Driver {
     pub heading: f32,
     pub progress: f32,
     pub out: bool,
+    pub heli: Vec2,
+    pub flight: Vec2,
     pub sight: Vec2,
     pub lock: Lock,
     pub hp: i32,
@@ -67,6 +69,8 @@ impl Driver {
             heading: Vec2::NEG_Y.angle_to(start.dir),
             progress: distance,
             out: false,
+            heli: start.pos + Vec2::Y * 7.,
+            flight: Vec2::ZERO,
             sight: Vec2::ZERO,
             lock: Lock::default(),
             hp: 100,
@@ -268,11 +272,41 @@ impl Race {
         let look = self.track.at(d.progress + 6. + speed * 0.36);
         let lane = LANES[(i + self.round - 1) % 4] * 0.81;
         let aim = look.lane(lane * look.width / EDGE) - d.pos;
-        let angle = d.forward().angle_to(aim);
+        let mut angle = d.forward().angle_to(aim);
         let turn = look
             .dir
             .angle_to(self.track.at(look.distance + 14.).dir)
             .abs();
+        let rival = self
+            .drivers
+            .iter()
+            .enumerate()
+            .filter(|(j, o)| *j != i && !o.out)
+            .map(|(_, o)| o.pos - d.pos)
+            .min_by(|a, b| a.length_squared().total_cmp(&b.length_squared()));
+        let mut fire = false;
+        if let Some(delta) = rival {
+            let ahead = delta.dot(d.forward());
+            let side = delta.dot(d.forward().perp());
+            if turn < 0.32
+                && speed > 14.
+                && (0.5..6.).contains(&ahead)
+                && side.abs() < 4.
+                && self.elapsed > 2.
+            {
+                angle += side * 0.095;
+            }
+            fire = match d.weapon {
+                Some(Weapon::Shotgun) => {
+                    delta.length() < 9. && ahead < 1. && side.abs() > ahead.abs() * 0.7
+                }
+                Some(Weapon::Barrels | Weapon::Mines) => {
+                    ahead < 0. && side.abs() < 4. && speed > 11.
+                }
+                Some(Weapon::Seeker) => d.lock.time >= d.lock_duration(),
+                _ => false,
+            };
+        }
         let grip = self.track.surface(look.distance).grip();
         let desired = (25. + (i as f32 - 1.5) * 0.8 - turn * 10. - (10. - grip) * 0.78).max(12.);
         let ready = self.phase == Phase::Racing && self.elapsed > 0.06 * i as f32 + 0.07;
@@ -280,7 +314,7 @@ impl Race {
             steer: (angle * 2.4).clamp(-1., 1.),
             gas: if ready && speed < desired { 1. } else { 0. },
             brake: if speed > desired + 2. { 0.6 } else { 0. },
-            fire: d.cooldown <= 0.,
+            fire: fire && d.cooldown <= 0.,
             ..default()
         }
     }
@@ -428,6 +462,7 @@ impl Race {
                 d.out = true;
                 d.lock = Lock::default();
                 d.sight = centre;
+                d.heli = centre - self.chase * 8.;
                 d.cooldown = 1.;
                 self.effects.push(Effect::blast(d.pos, 3.));
             }
