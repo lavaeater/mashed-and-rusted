@@ -25,6 +25,8 @@ pub struct Sample {
     pub pos: Vec2,
     pub dir: Vec2,
     pub distance: f32,
+    pub height: f32,
+    pub width: f32,
 }
 
 impl Sample {
@@ -36,26 +38,32 @@ impl Sample {
 pub struct Track {
     pub points: Vec<Sample>,
     pub length: f32,
+    pub high: bool,
 }
 
 impl Track {
     pub fn breakwater() -> Self {
         // Closed Catmull-Rom, sampled once. Distances are in metres, not spline time.
-        let knots = [
-            (0., 0.),
-            (0., -37.),
-            (24., -67.),
-            (78., -66.),
-            (109., -85.),
-            (144., -69.),
-            (138., -28.),
-            (97., -4.),
-            (100., 35.),
-            (75., 58.),
-            (27., 55.),
-            (0., 35.),
-        ]
-        .map(|(x, y)| Vec2::new(x, y));
+        Self::load(false)
+    }
+
+    pub fn load(high: bool) -> Self {
+        let data = if high {
+            include_str!("../assets/tracks/highline.track")
+        } else {
+            include_str!("../assets/tracks/breakwater.track")
+        };
+        let rows: Vec<[f32; 4]> = data
+            .lines()
+            .map(|line| {
+                line.split_whitespace()
+                    .map(|v| v.parse::<f32>().unwrap())
+                    .collect::<Vec<_>>()
+                    .try_into()
+                    .unwrap()
+            })
+            .collect();
+        let knots: Vec<_> = rows.iter().map(|r| Vec2::new(r[0], r[1])).collect();
         let n = knots.len();
         let mut points = Vec::new();
         let mut distance = 0.;
@@ -70,12 +78,23 @@ impl Track {
                 let pos = b + 0.5 * t * (u + t * (v + t * w));
                 let dir = (u + t * (2. * v + 3. * t * w)).normalize();
                 distance += pos.distance(last);
-                points.push(Sample { pos, dir, distance });
+                let interpolate = |j: usize| rows[i][j] * (1. - t) + rows[(i + 1) % n][j] * t;
+                points.push(Sample {
+                    pos,
+                    dir,
+                    distance,
+                    height: interpolate(2),
+                    width: interpolate(3),
+                });
                 last = pos;
             }
         }
         let length = distance + last.distance(knots[0]);
-        Self { points, length }
+        Self {
+            points,
+            length,
+            high,
+        }
     }
 
     pub fn at(&self, distance: f32) -> Sample {
@@ -91,6 +110,8 @@ impl Track {
             pos: a.pos.lerp(b.pos, t),
             dir: a.dir.lerp(b.dir, t).normalize(),
             distance,
+            height: a.height + (b.height - a.height) * t,
+            width: a.width + (b.width - a.width) * t,
         }
     }
 
@@ -106,10 +127,41 @@ impl Track {
                 along = a.distance + edge.length() * t;
             }
         }
+        if self.on_cut(pos) {
+            let (a, b) = self.shortcut();
+            let t = ((pos - a).dot(b - a) / a.distance_squared(b)).clamp(0., 1.);
+            let d = pos.distance_squared(a.lerp(b, t));
+            if d < nearest {
+                along = self.points[72].distance
+                    + t * (self.points[120].distance - self.points[72].distance);
+            }
+        }
         let lap = ((previous - along) / self.length).round();
         (along + lap * self.length, nearest.sqrt())
     }
 
+    pub fn elevation(&self, p: Vec2) -> f32 {
+        if self.high {
+            self.at(self.project(p, 0.).0).height
+        } else {
+            0.
+        }
+    }
+    pub fn shortcut(&self) -> (Vec2, Vec2) {
+        (self.points[72].pos, self.points[120].pos)
+    }
+    pub fn on_cut(&self, p: Vec2) -> bool {
+        if !self.high {
+            return false;
+        }
+        let (a, b) = self.shortcut();
+        let v = b - a;
+        p.distance(a + v * ((p - a).dot(v) / v.length_squared()).clamp(0., 1.)) <= 2.4
+    }
+    pub fn launch(&self, old: f32, new: f32) -> bool {
+        let ramp = self.points[144].distance;
+        self.high && ((old - ramp) / self.length).floor() < ((new - ramp) / self.length).floor()
+    }
     pub fn surface(&self, distance: f32) -> Surface {
         match distance.rem_euclid(self.length) / self.length {
             0.23..0.45 => Surface::Gravel,
@@ -130,4 +182,17 @@ mod tests {
             assert!((s - expected).abs() < 0.001 && d < 0.001);
         }
     }
+}
+
+#[test]
+fn highline_shortcut_credits_the_bend_progressively() {
+    let t = Track::load(true);
+    let (a, b) = t.shortcut();
+    let mut last = t.points[72].distance;
+    for i in 1..=100 {
+        let s = t.project(a.lerp(b, i as f32 / 100.), last).0;
+        assert!(s > last && s - last < 2.);
+        last = s;
+    }
+    assert!((last - t.points[120].distance).abs() < 0.01);
 }

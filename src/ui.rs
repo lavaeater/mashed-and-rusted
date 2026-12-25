@@ -48,7 +48,7 @@ impl Fonts {
     }
 }
 
-pub fn setup(commands: Commands, assets: Res<AssetServer>) {
+pub fn setup(race: Res<Race>, commands: Commands, assets: Res<AssetServer>) {
     let font = Fonts {
         display: assets.load("fonts/FiraSansCondensed-HeavyItalic.otf"),
         body: assets.load("fonts/FiraSansCondensed-SemiBold.otf"),
@@ -82,7 +82,11 @@ pub fn setup(commands: Commands, assets: Res<AssetServer>) {
                 }
                 line.with_child(|t| {
                     t.insert_bundle(font.text(
-                        "  BREAKWATER    /    CIRCUIT  01",
+                        if race.track.high {
+                            "  HIGHLINE    /    CIRCUIT  02"
+                        } else {
+                            "  BREAKWATER    /    CIRCUIT  01"
+                        },
                         17.,
                         MUTED,
                         false,
@@ -370,7 +374,12 @@ pub fn update(
             Field::Course => {
                 let d = &race.drivers[race.leader().unwrap_or(0)];
                 format!(
-                    "BREAKWATER    /    ROUND {:02}    /    {:?}    /    ESC  MENU",
+                    "{}    /    ROUND {:02}    /    {:?}    /    ESC  MENU",
+                    if race.track.high {
+                        "HIGHLINE"
+                    } else {
+                        "BREAKWATER"
+                    },
                     race.round,
                     race.track.surface(d.progress)
                 )

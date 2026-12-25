@@ -121,7 +121,10 @@ impl Race {
             let distance = start + 26. + row as f32 * self.track.length / 2.;
             for (lane, offset) in LANES.iter().enumerate() {
                 self.pickups.push(Pickup {
-                    pos: self.track.at(distance).lane(*offset),
+                    pos: self
+                        .track
+                        .at(distance)
+                        .lane(*offset * self.track.at(distance).width / EDGE),
                     weapon: types[(self.round + row * 2 + lane) % types.len()],
                     distance,
                     taken: false,
@@ -323,10 +326,9 @@ impl Race {
                 Projectile::Mine { pos, age } => {
                     *age += DT;
                     if *age < 1.
-                        || !self
-                            .drivers
-                            .iter()
-                            .any(|d| !d.out && d.air <= 0. && d.pos.distance(*pos) < 1.8)
+                        || !self.drivers.iter().any(|d| {
+                            !d.out && d.air <= 0. && d.jump <= 0. && d.pos.distance(*pos) < 1.8
+                        })
                     {
                         return *age < 40.;
                     }

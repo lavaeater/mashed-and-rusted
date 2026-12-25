@@ -189,7 +189,7 @@ fn frame(race: &Race, camera: &mut Transform, projection: &mut Projection, dt: f
             (race.drivers[0].pos, Vec2::ZERO)
         };
         (
-            xyz(centre, 0.),
+            xyz(centre, race.track.elevation(centre)),
             xyz(-race.chase * 28., 34.),
             (span.x + 16.).max(32.),
             (span.y * 1.12 + 19.).max(26.),
@@ -238,7 +238,7 @@ pub fn update(
         match *actor {
             Actor::Prop(i) => {
                 if let Some(Some(p)) = race.props.get(i) {
-                    transform.translation = xyz(*p, 0.62);
+                    transform.translation = xyz(*p, race.track.elevation(*p) + 0.62);
                 } else {
                     *vis = Visibility::Hidden;
                 }
@@ -279,9 +279,9 @@ pub fn update(
                     *vis = Visibility::Hidden;
                     continue;
                 }
-                let centre = xyz(d.sight, 0.25);
+                let centre = xyz(d.sight, race.track.elevation(d.sight) + 0.25);
                 let paint = rgb(PAINT[i]);
-                let body = xyz(d.copter_pos(i), 5.);
+                let body = xyz(d.copter_pos(i), race.track.elevation(d.copter_pos(i)) + 5.);
                 transform.rotation =
                     Quat::from_rotation_y(-Vec2::NEG_Y.angle_to(d.sight - d.copter_pos(i)));
                 transform.translation = body;
@@ -297,7 +297,10 @@ pub fn update(
                 if let Some(b) = race.pickups.get(i)
                     && !b.taken
                 {
-                    transform.translation = xyz(b.pos, 1.15 + 0.2 * (t * 3.).sin());
+                    transform.translation = xyz(
+                        b.pos,
+                        race.track.elevation(b.pos) + 1.15 + 0.2 * (t * 3.).sin(),
+                    );
                     transform.rotation = Quat::from_rotation_y(t * 1.6);
                 } else {
                     *vis = Visibility::Hidden;
@@ -308,13 +311,20 @@ pub fn update(
     for (i, d) in race.drivers.iter().enumerate() {
         if let Some(j) = d.lock.target {
             let frac = (d.lock.time / d.lock_duration()).min(1.);
-            let pos = xyz(race.drivers[j].pos, 1.4);
+            let pos = xyz(
+                race.drivers[j].pos,
+                race.track.elevation(race.drivers[j].pos) + 1.4,
+            );
             gizmos.circle(horizontal(pos), 3.7 - frac * 1.45, rgb(PAINT[i]));
         }
     }
     for e in &race.effects {
         if let Some(end) = e.end {
-            gizmos.line(xyz(e.pos, 1.), xyz(end, 1.), rgb(0xffdc5d));
+            gizmos.line(
+                xyz(e.pos, race.track.elevation(e.pos) + 1.),
+                xyz(end, race.track.elevation(end) + 1.),
+                rgb(0xffdc5d),
+            );
         } else {
             let age = 0.38 - e.life;
             let size = e.radius * (1. - e.life / 0.4);
@@ -322,7 +332,8 @@ pub fn update(
                 let ray = Vec2::from_angle(k as f32 * 2.4);
                 let p = xyz(
                     e.pos + ray * age * 10.,
-                    0.4 + age * (5. + (k % 4) as f32) - 12. * age * age,
+                    race.track.elevation(e.pos) + 0.4 + age * (5. + (k % 4) as f32)
+                        - 12. * age * age,
                 );
                 gizmos.cube(
                     Transform::from_translation(p)
@@ -335,12 +346,16 @@ pub fn update(
                     },
                 );
             }
-            gizmos.circle(horizontal(xyz(e.pos, 0.24)), size, rgb(0xff9833));
+            gizmos.circle(
+                horizontal(xyz(e.pos, race.track.elevation(e.pos) + 0.24)),
+                size,
+                rgb(0xff9833),
+            );
             for i in 0..14 {
                 let v = xyz(Vec2::from_angle(i as f32 * TAU / 14.), (i % 3) as f32 * 0.4);
                 gizmos.line(
-                    xyz(e.pos, 0.5) + v * size * 0.55,
-                    xyz(e.pos, 0.5) + v * size,
+                    xyz(e.pos, race.track.elevation(e.pos) + 0.5) + v * size * 0.55,
+                    xyz(e.pos, race.track.elevation(e.pos) + 0.5) + v * size,
                     rgb(0xffda49),
                 );
             }
@@ -381,14 +396,25 @@ pub fn ordnance(
             ));
             used += 1;
         };
-    let ground = |pos| Isometry3d::new(xyz(pos, 0.12), Quat::from_rotation_x(-FRAC_PI_2));
+    let ground = |pos| {
+        Isometry3d::new(
+            xyz(pos, race.track.elevation(pos) + 0.12),
+            Quat::from_rotation_x(-FRAC_PI_2),
+        )
+    };
     for shot in &race.shots {
         match shot {
             Projectile::Mine { pos, age } => {
                 let armed = *age >= 1.;
-                cylinder(xyz(*pos, 0.2), Vec3::Y, 1.3, 0.36, &models.black);
                 cylinder(
-                    xyz(*pos, 0.43),
+                    xyz(*pos, race.track.elevation(*pos) + 0.2),
+                    Vec3::Y,
+                    1.3,
+                    0.36,
+                    &models.black,
+                );
+                cylinder(
+                    xyz(*pos, race.track.elevation(*pos) + 0.43),
                     Vec3::Y,
                     0.78,
                     0.15,
@@ -401,7 +427,10 @@ pub fn ordnance(
                 );
             }
             Projectile::Barrel { pos, age, .. } => {
-                let p = xyz(*pos, 0.9 + 24. * age * (1. - age));
+                let p = xyz(
+                    *pos,
+                    race.track.elevation(*pos) + 0.9 + 24. * age * (1. - age),
+                );
                 let axis = Quat::from_rotation_x(age * TAU) * Vec3::Y;
                 cylinder(p, axis, 1.35, 1.85, &models.red);
                 for sign in [-1., 1.] {
@@ -411,7 +440,7 @@ pub fn ordnance(
             }
             Projectile::Missile { pos, dir, .. } => {
                 let axis = xyz(*dir, 0.).normalize();
-                let nose = xyz(*pos, 1.);
+                let nose = xyz(*pos, race.track.elevation(*pos) + 1.);
                 cylinder(nose - axis * 0.7, axis, 0.44, 1.4, &models.white);
                 cylinder(nose, axis, 0.46, 0.42, &models.red);
                 gizmos.line(nose - axis * 1.4, nose - axis * 2.7, rgb(0xff7926));
@@ -434,7 +463,7 @@ pub fn trails(race: Res<Race>, time: Res<Time>, mut marks: Local<Rubber>, mut g:
     let dt = time.delta_secs();
     for d in &race.drivers {
         let surface = race.track.surface(d.progress);
-        if d.out || d.air > 0. || d.velocity.length() < 5. {
+        if d.out || d.air > 0. || d.jump > 0. || d.velocity.length() < 5. {
             continue;
         }
         let sliding = d.drift > 0.1 || d.skid > 0. || d.velocity.dot(d.forward().perp()).abs() > 3.;
@@ -444,7 +473,7 @@ pub fn trails(race: Res<Race>, time: Res<Time>, mut marks: Local<Rubber>, mut g:
         for sign in [-1., 1.] {
             let p = xyz(
                 d.pos - d.forward() * 1.3 + d.forward().perp() * sign * 0.86,
-                0.07,
+                0.07 + d.road,
             );
             let tint = match surface {
                 Surface::Tarmac => 0xb3bbca,

@@ -40,10 +40,10 @@ impl Course {
     fn strip(&mut self, a: Sample, b: Sample, lo: f32, hi: f32, y: f32, color: u32) {
         self.quad(
             [
-                xyz(a.lane(lo), y),
-                xyz(a.lane(hi), y),
-                xyz(b.lane(hi), y),
-                xyz(b.lane(lo), y),
+                xyz(a.lane(lo * a.width / EDGE), y + a.height),
+                xyz(a.lane(hi * a.width / EDGE), y + a.height),
+                xyz(b.lane(hi * b.width / EDGE), y + b.height),
+                xyz(b.lane(lo * b.width / EDGE), y + b.height),
             ],
             color,
         );
@@ -70,6 +70,26 @@ impl Course {
                 Surface::Ice => 0x8dd4ec,
             };
             self.strip(a, b, -EDGE, EDGE, 0., road);
+            if track.high && (140..144).contains(&i) {
+                self.strip(a, b, -6., 6., 0.035, if i % 2 == 0 { GOLD } else { INK });
+            }
+            if track.high && (200..219).contains(&i) {
+                for side in [-1., 1.] {
+                    let x = side * 7.9;
+                    self.quad(
+                        [
+                            xyz(a.lane(x), a.height),
+                            xyz(b.lane(x), b.height),
+                            xyz(b.lane(x), b.height + 4.),
+                            xyz(a.lane(x), a.height + 4.),
+                        ],
+                        INK,
+                    );
+                }
+                if i % 4 == 0 {
+                    self.strip(a, b, -8., 8., 4., GOLD);
+                }
+            }
             for s in [-1., 1.] {
                 let x = EDGE * s;
                 let kerb = if i % 2 == 0 { RED } else { WHITE };
@@ -77,25 +97,25 @@ impl Course {
                 self.strip(a, b, x * 0.9 - 0.09, x * 0.9 + 0.09, 0.025, WHITE);
                 self.quad(
                     [
-                        xyz(a.lane(x), 0.),
-                        xyz(b.lane(x), 0.),
-                        xyz(b.lane(x), -3.),
-                        xyz(a.lane(x), -3.),
+                        xyz(a.lane(s * a.width), a.height),
+                        xyz(b.lane(s * b.width), b.height),
+                        xyz(b.lane(s * b.width), -3.),
+                        xyz(a.lane(s * a.width), -3.),
                     ],
                     if i % 4 == 0 { 0x354352 } else { 0x526372 },
                 );
                 self.strip(a, b, s * 6.92 - 0.06, s * 6.92 + 0.06, 0.025, GOLD);
                 if i % 8 == 4 {
-                    let p = a.lane(5.9 * s);
+                    let p = a.lane(0.74 * a.width * s);
                     let left = a.dir.perp() * 0.5;
                     for k in [-1., 1.] {
                         let corner = p + left * k;
                         self.quad(
                             [
-                                xyz(corner, 0.04),
-                                xyz(corner + a.dir * 0.4, 0.04),
-                                xyz(p + a.dir * 0.85, 0.04),
-                                xyz(p + a.dir * 0.45, 0.04),
+                                xyz(corner, 0.04 + a.height),
+                                xyz(corner + a.dir * 0.4, 0.04 + a.height),
+                                xyz(p + a.dir * 0.85, 0.04 + a.height),
+                                xyz(p + a.dir * 0.45, 0.04 + a.height),
                             ],
                             WHITE,
                         );
@@ -106,6 +126,21 @@ impl Course {
                 for lane in [-3.5, 0., 3.5] {
                     self.strip(a, b, lane - 0.065, lane + 0.065, 0.02, 0x899091);
                 }
+            }
+        }
+        if track.high {
+            let (a, b) = track.shortcut();
+            let side = (b - a).normalize().perp();
+            for (w, y, c) in [(2.4, 0.06, GOLD), (2.15, 0.07, INK)] {
+                self.quad(
+                    [
+                        xyz(a - side * w, y),
+                        xyz(a + side * w, y),
+                        xyz(b + side * w, y),
+                        xyz(b - side * w, y),
+                    ],
+                    c,
+                );
             }
         }
         for i in 0..28 {
@@ -160,7 +195,12 @@ pub(super) fn spawn(
         let side = if i % 2 == 0 { 1. } else { -1. };
         let s = track.at(i as f32 * track.length / 49.);
         let p = s.lane((15. + (i % 4) as f32 * 1.7) * side);
-        if track.project(p, 0.).1 < 14. || p.length() < 25. {
+        if track.on_cut(p)
+            || track.on_cut(p + Vec2::Y * 5.)
+            || track.on_cut(p - Vec2::Y * 5.)
+            || track.project(p, 0.).1 < 14.
+            || p.length() < 25.
+        {
             continue;
         }
         let size = 4. + (i % 3) as f32;

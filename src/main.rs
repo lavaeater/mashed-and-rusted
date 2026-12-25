@@ -9,6 +9,10 @@ use race::{Controls, Phase, Race};
 fn main() {
     let demo = std::env::args().any(|a| a == "--demo");
     let mut race = Race::default();
+    if std::env::args().any(|a| a == "--highline") {
+        race.track = track::Track::load(true);
+        race.reset(true);
+    }
     if demo {
         race.reset(false);
     }

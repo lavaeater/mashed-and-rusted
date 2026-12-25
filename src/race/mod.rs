@@ -49,6 +49,8 @@ pub struct Driver {
     pub cooldown: f32,
     pub boost: f32,
     pub air: f32,
+    pub jump: f32,
+    pub road: f32,
     pub skid: f32,
     pub lean: Vec2,
     pub drift: f32,
@@ -60,7 +62,7 @@ impl Driver {
     fn new(track: &Track, distance: f32, lane: f32) -> Self {
         let start = track.at(distance);
         Self {
-            pos: start.lane(lane),
+            pos: start.lane(lane * start.width / EDGE),
             velocity: Vec2::ZERO,
             heading: Vec2::NEG_Y.angle_to(start.dir),
             progress: distance,
@@ -73,6 +75,8 @@ impl Driver {
             cooldown: 0.,
             boost: 0.,
             air: 0.,
+            jump: 0.,
+            road: start.height,
             skid: 0.,
             lean: Vec2::ZERO,
             drift: 0.,
@@ -86,7 +90,7 @@ impl Driver {
     }
 
     pub fn height(&self) -> f32 {
-        16. * self.air * (1. - self.air)
+        self.road + 10. * self.jump * (1. - self.jump) + 16. * self.air * (1. - self.air)
     }
 
     fn drive(&mut self, i: usize, input: Controls, surface: Surface) {
@@ -99,7 +103,8 @@ impl Driver {
         self.skid = (self.skid - DT).max(0.);
         self.heading += self.spin * DT;
         self.spin *= 0.94;
-        if self.air > 0. {
+        self.jump = (self.jump - DT * 1.35).max(0.);
+        if self.air > 0. || self.jump > 0. {
             return;
         }
         let control = if self.skid > 0. { 0.24 } else { 1. };
@@ -262,7 +267,7 @@ impl Race {
         let speed = d.velocity.length();
         let look = self.track.at(d.progress + 6. + speed * 0.36);
         let lane = LANES[(i + self.round - 1) % 4] * 0.81;
-        let aim = look.lane(lane) - d.pos;
+        let aim = look.lane(lane * look.width / EDGE) - d.pos;
         let angle = d.forward().angle_to(aim);
         let turn = look
             .dir
@@ -370,6 +375,11 @@ impl Race {
             d.pos = pos;
             d.velocity = v;
             let (s, offset) = self.track.project(pos, d.progress);
+            if self.track.launch(d.progress, s) && v.length() > 10. {
+                d.jump = 1.;
+            }
+            let section = self.track.at(s);
+            d.road = section.height;
             d.progress = s;
             for prop in &mut self.props {
                 if let Some(p) = *prop
@@ -383,7 +393,7 @@ impl Race {
                 }
             }
 
-            if offset > EDGE && d.air <= 0. {
+            if offset > section.width && d.air <= 0. && d.jump <= 0. && !self.track.on_cut(pos) {
                 d.hp = 0;
             }
         }
