@@ -97,3 +97,5 @@ Run `cargo run --manifest-path crates/playtest/Cargo.toml -- 100` for seeds 1–
 | Highline | 34 | 20 | 34 | 12 | 1218 | 12.02 | 1901 |
 
 The shot and hit arrays report gun, mines, barrels, seeker, shotgun and helicopter in order. Gun counts include spent rounds without a target. Area hits count every affected car, including the owner. The first run recorded just 40 mine hits from 2,371 drops. Drivers often reached the mine before it armed.
+
+Repeating those seeds after the bot fuse change gave 60 mine hits from 300 drops on Breakwater and 43 from 259 on Highline. Average active round times stayed near 12 seconds. Bison still won 69 matches across the two tracks and Ghost won 29. Human feedback would help separate handling balance from bot driving style.

@@ -270,6 +270,25 @@ impl Race {
         (min, max)
     }
 
+    // Estimate arrival along the road, including bends. A close pursuer
+    // will already have passed the drop point when the fuse arms.
+    fn mine_opportunity(&self, i: usize) -> bool {
+        let car = &self.drivers[i];
+        let road = self.track.at(car.progress);
+        let lateral = (car.pos - road.pos).dot(road.dir.perp());
+        self.drivers.iter().any(|other| {
+            let gap = car.progress - other.progress - 2.;
+            if other.out || gap < 5. || other.air > 0. {
+                return false;
+            }
+            let approach = self.track.at(other.progress);
+            let speed = other.velocity.dot(approach.dir).max(8.);
+            let eta = gap / speed;
+            let lane = (other.pos - approach.pos).dot(approach.dir.perp());
+            (1.02..2.4).contains(&eta) && (lane - lateral).abs() < 2.4
+        })
+    }
+
     fn bot(&self, i: usize) -> Controls {
         let d = &self.drivers[i];
         if d.out {
@@ -310,9 +329,8 @@ impl Race {
                 Some(Weapon::Shotgun) => {
                     delta.length() < 9. && ahead < 1. && side.abs() > ahead.abs() * 0.7
                 }
-                Some(Weapon::Barrels | Weapon::Mines) => {
-                    ahead < 0. && side.abs() < 4. && speed > 11.
-                }
+                Some(Weapon::Mines) => self.mine_opportunity(i),
+                Some(Weapon::Barrels) => ahead < 0. && side.abs() < 4. && speed > 11.,
                 Some(Weapon::Seeker) => d.lock.time >= d.lock_duration(),
                 _ => false,
             };
@@ -519,6 +537,21 @@ impl Race {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn mine_tactics_consider_the_fuse_and_all_pursuers() {
+        let mut race = Race::default();
+        for (i, s) in [26., 21., 19., 14.].into_iter().enumerate() {
+            let road = race.track.at(s);
+            let d = &mut race.drivers[i];
+            d.progress = s;
+            d.pos = road.pos;
+            d.velocity = road.dir * 18.;
+        }
+        assert!(!race.mine_opportunity(0));
+        race.drivers[3].progress = 1.;
+        race.drivers[3].pos = race.track.at(1.).pos;
+        assert!(race.mine_opportunity(0));
+    }
     #[test]
     fn early_throttle_misses_boost() {
         let mut r = Race::default();
