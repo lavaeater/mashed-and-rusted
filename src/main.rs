@@ -52,6 +52,7 @@ fn main() {
         Update,
         (
             view::palette,
+            view::trails,
             view::update,
             view::ordnance,
             ui::update,
@@ -162,21 +163,29 @@ fn drive(
     pads: Query<&Gamepad>,
 ) {
     use KeyCode::*;
-    let keyboard = |[up, left, down, right, fire]: [KeyCode; 5]| {
+    let keyboard = |[up, left, down, right, fire, slide]: [KeyCode; 6]| {
         let pressed = |k| u8::from(keys.pressed(k)) as f32;
         let steer = pressed(right) - pressed(left);
         Controls {
             steer,
             gas: pressed(up),
             brake: pressed(down),
+            handbrake: keys.pressed(slide),
             fire: keys.pressed(fire),
             aim: Vec2::new(steer, pressed(down) - pressed(up)).clamp_length_max(1.),
         }
     };
     race.tick(seats.0.map(|seat| {
         Some(match seat? {
-            Device::Wasd => keyboard([KeyW, KeyA, KeyS, KeyD, Space]),
-            Device::Arrows => keyboard([ArrowUp, ArrowLeft, ArrowDown, ArrowRight, ShiftRight]),
+            Device::Wasd => keyboard([KeyW, KeyA, KeyS, KeyD, Space, ShiftLeft]),
+            Device::Arrows => keyboard([
+                ArrowUp,
+                ArrowLeft,
+                ArrowDown,
+                ArrowRight,
+                ShiftRight,
+                ControlRight,
+            ]),
             Device::Pad(e) => {
                 let p = pads.get(e).ok()?;
                 let stick = p.left_stick();
@@ -185,6 +194,7 @@ fn drive(
                     steer: axis(stick.x),
                     gas: p.get(GamepadButton::RightTrigger2).unwrap_or_default(),
                     brake: p.get(GamepadButton::LeftTrigger2).unwrap_or_default(),
+                    handbrake: p.pressed(GamepadButton::West),
                     fire: p.pressed(GamepadButton::South),
                     aim: Vec2::new(axis(stick.x), -axis(stick.y)).clamp_length_max(1.),
                 }

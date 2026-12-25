@@ -77,3 +77,7 @@ Press **Enter** on the [starting grid](docs/grid.png) for a solo race against th
 - `cargo run -- --demo` starts a four-bot match. Add `--shot 5 race.png` to capture a frame after five game seconds and exit.
 - The prototype uses planar Jolt collisions with arcade steering, grip and scripted blast arcs. The only audio so far is the start signal. The first playtest should check physical controller dead zones, ice recovery, helicopter reload timing and whether the 32 m cutoff feels fair.
 - Art comes from the supplied [Kenney Racing Kit](assets/kenney_racing-kit/License.txt). The menu and HUD use [Fira Sans Condensed](assets/fonts/OFL.txt).
+
+### Feedback requested after playtesting
+
+1. The shared chase camera follows the road tangent with a little lag, even during spins. Try handbrake turns with Left Shift, Right Ctrl or pad X, then countersteer to recover grip. Does the turn rate feel right on ice? The native Jolt four-wheel controller has a separate acceleration test in jolt-planar. The race keeps the arcade handling model for direct control over drifting.

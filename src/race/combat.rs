@@ -201,7 +201,8 @@ impl Race {
         let sight = if bot {
             centre
         } else {
-            let cursor = self.drivers[i].sight + (leader.velocity + input.aim * 22.) * DT;
+            let cursor = self.drivers[i].sight
+                + (leader.velocity + self.chase.perp().rotate(input.aim) * 22.) * DT;
             let (min, max) = self.pack_bounds();
             cursor.clamp(min - 4., max + 4.)
         };

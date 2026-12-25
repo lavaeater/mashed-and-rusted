@@ -160,10 +160,18 @@ fn frame(race: &Race, camera: &mut Transform, projection: &mut Projection, dt: f
             11.,
         )
     } else {
-        let (min, max) = race.pack_bounds();
+        let right = race.chase.perp();
+        let mut min = Vec2::splat(f32::INFINITY);
+        let mut max = -min;
+        for d in race.drivers.iter().filter(|d| !d.out) {
+            let p = Vec2::new(d.pos.dot(right), d.pos.dot(-race.chase));
+            min = min.min(p);
+            max = max.max(p);
+        }
         let (centre, span) = if let Some(i) = race.leader() {
             (
-                (min + max) * 0.5 + race.track.at(race.drivers[i].progress).dir * 3.,
+                right.rotate((min + max) * 0.5)
+                    + race.chase * (2. + race.drivers[i].velocity.length() * 0.1),
                 max - min,
             )
         } else {
@@ -171,7 +179,7 @@ fn frame(race: &Race, camera: &mut Transform, projection: &mut Projection, dt: f
         };
         (
             xyz(centre, 0.),
-            Vec3::new(0., 42., 21.),
+            xyz(-race.chase * 28., 34.),
             (span.x + 16.).max(32.),
             (span.y * 1.12 + 19.).max(26.),
         )
@@ -224,8 +232,9 @@ pub fn update(
                 }
                 let pos = xyz(d.pos, d.height() + 0.02);
                 transform.translation = pos;
-                transform.rotation =
-                    Quat::from_rotation_y(-d.heading) * Quat::from_rotation_z(d.air * TAU);
+                transform.rotation = Quat::from_rotation_y(-d.heading)
+                    * Quat::from_rotation_z(d.air * TAU + d.lean.x)
+                    * Quat::from_rotation_x(d.lean.y);
                 if race.phase != Phase::Lobby {
                     let f = xyz(d.forward(), 0.);
                     let side = xyz(d.forward().perp(), 0.);
@@ -370,4 +379,53 @@ pub fn ordnance(
     for &piece in &pieces[used..] {
         commands.entity(piece).insert(Visibility::Hidden);
     }
+}
+
+#[derive(Default)]
+pub struct Rubber(Vec<(Vec3, Vec3, f32, u32)>);
+pub fn trails(race: Res<Race>, time: Res<Time>, mut marks: Local<Rubber>, mut g: Gizmos) {
+    use crate::track::Surface;
+    if race.phase != Phase::Racing {
+        marks.0.clear();
+        return;
+    }
+    let dt = time.delta_secs();
+    for d in &race.drivers {
+        let surface = race.track.surface(d.progress);
+        if d.out || d.air > 0. || d.velocity.length() < 5. {
+            continue;
+        }
+        let sliding = d.drift > 0.1 || d.skid > 0. || d.velocity.dot(d.forward().perp()).abs() > 3.;
+        if !sliding && surface == Surface::Tarmac {
+            continue;
+        }
+        for sign in [-1., 1.] {
+            let p = xyz(
+                d.pos - d.forward() * 1.3 + d.forward().perp() * sign * 0.86,
+                0.07,
+            );
+            let tint = match surface {
+                Surface::Tarmac => 0xb3bbca,
+                Surface::Gravel => 0xd99c59,
+                Surface::Ice => 0xb5f3ff,
+            };
+            marks.0.push((p, p - xyz(d.velocity, 0.) * dt, 1., tint));
+        }
+    }
+    marks.0.retain_mut(|(p, q, life, tint)| {
+        *life -= dt;
+        if *life > 0. {
+            g.line(*p, *q, rgb(0x303443).with_alpha(*life));
+        }
+        if *life > 0.65 {
+            let v = *p + Vec3::Y * (1. - *life) * 2.;
+            g.sphere(
+                v,
+                (1. - *life) * 0.8,
+                rgb(*tint).with_alpha((*life - 0.65) * 1.5),
+            )
+            .resolution(5);
+        }
+        *life > 0.
+    });
 }

@@ -97,3 +97,48 @@ mod tests {
         assert!(world.read_motion(&b).1.x > 2.);
     }
 }
+
+#[test]
+fn native_suspension_acceleration_baseline() {
+    use oxijolt::{DriverInput, ObjectLayer, VehicleCollisionTester, WheeledVehicleSettings};
+    let mut world = PhysicsWorld::new(WorldSettings::default().worker_threads(1)).unwrap();
+    world
+        .create_body(
+            &Shape::new_box(Vec3::new(20., 1., 100.).into()).unwrap(),
+            &BodySettings::new_static().position(Vec3::NEG_Y.into()),
+        )
+        .unwrap();
+    let id = world
+        .create_body(
+            &Shape::new_box(Vec3::new(0.9, 0.3, 1.9).into()).unwrap(),
+            &BodySettings::new_dynamic()
+                .mass(1060.)
+                .position(Vec3::Y.into())
+                .allow_sleeping(false),
+        )
+        .unwrap();
+    let car = world
+        .create_wheeled_vehicle(
+            id,
+            &WheeledVehicleSettings::car(
+                Vec3::new(0.9, -0.1, 1.4).into(),
+                0.35,
+                VehicleCollisionTester::ray(ObjectLayer::MOVING),
+            ),
+        )
+        .unwrap();
+    for _ in 0..240 {
+        world
+            .vehicle_mut(car)
+            .unwrap()
+            .set_driver_input(DriverInput {
+                forward: 1.,
+                ..Default::default()
+            })
+            .unwrap();
+        assert!(world.step(1. / 60.).unwrap().is_complete());
+    }
+    let distance = world.body(id).unwrap().position().z;
+    println!("Native Jolt distance after 4 s: {distance:.1} m");
+    assert!(distance > 1.);
+}

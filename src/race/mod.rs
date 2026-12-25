@@ -21,6 +21,7 @@ pub enum Phase {
 
 #[derive(Default, Clone, Copy)]
 pub struct Controls {
+    pub handbrake: bool,
     pub steer: f32,
     pub gas: f32,
     pub brake: f32,
@@ -49,6 +50,8 @@ pub struct Driver {
     pub boost: f32,
     pub air: f32,
     pub skid: f32,
+    pub lean: Vec2,
+    pub drift: f32,
     spin: f32,
     gas_held: bool,
 }
@@ -71,6 +74,8 @@ impl Driver {
             boost: 0.,
             air: 0.,
             skid: 0.,
+            lean: Vec2::ZERO,
+            drift: 0.,
             spin: 0.,
             gas_held: false,
         }
@@ -101,7 +106,25 @@ impl Driver {
         let speed = self.velocity.dot(self.forward());
         let steer =
             input.steer * (speed.abs() / 4.).clamp(0.18, 1.) * if speed < -0.5 { -1. } else { 1. };
-        self.heading += steer * (2.65 - speed.abs() * 0.03) * DT * control;
+        let slip = self.velocity.dot(self.forward().perp());
+        let counter = steer * slip > 1.;
+        let slide = if input.handbrake && speed > 5. {
+            1.
+        } else {
+            0.
+        };
+        self.drift += (slide - self.drift) * if counter { 0.27 } else { 0.12 };
+        let grip = grip * (1. - self.drift * 0.84) * if counter { 1.45 } else { 1. };
+        self.spin += steer * self.drift * DT * 3.;
+        self.lean = self.lean.lerp(
+            Vec2::new(
+                steer * speed * 0.004,
+                (input.gas - input.brake * 2.) * 0.034,
+            ),
+            0.14,
+        );
+        self.heading +=
+            steer * (1. + self.drift * 0.32) * (2.65 - speed.abs() * 0.03) * DT * control;
         let fwd = self.forward();
         let side = fwd.perp();
         let throttle = input.gas * acceleration * if self.boost > 0. { 1.75 } else { 1. };
@@ -113,7 +136,7 @@ impl Driver {
         };
         self.velocity += fwd * (throttle - brake) * DT * control;
         self.velocity -= side * self.velocity.dot(side) * (grip * DT * control);
-        self.velocity *= 1. - drag * DT;
+        self.velocity *= 1. - (drag + self.drift * 0.65) * DT;
         self.velocity = self
             .velocity
             .clamp_length_max(if speed < 0. { 9. } else { top });
@@ -122,6 +145,7 @@ impl Driver {
 
 #[derive(Resource)]
 pub struct Race {
+    pub chase: Vec2,
     pub phase: Phase,
     pub elapsed: f32,
     pub track: Track,
@@ -147,6 +171,7 @@ impl Default for Race {
             track,
             physics,
             bodies,
+            chase: Vec2::NEG_Y,
             phase: Phase::Lobby,
             elapsed: 0.,
             scores: [0; 4],
@@ -177,6 +202,7 @@ impl Race {
         self.shots.clear();
         self.effects.clear();
         self.place_pickups(start);
+        self.chase = self.track.at(start).dir;
         self.phase = Phase::Countdown;
         self.elapsed = 0.;
         self.beep = Some(440.);
@@ -312,6 +338,12 @@ impl Race {
         }
         self.combat(controls, inputs.map(|c| c.is_none()));
         self.eliminate();
+        if let Some(i) = self.leader() {
+            let dir = self.track.at(self.drivers[i].progress + 3.).dir;
+            self.chase = Vec2::from_angle(self.chase.angle_to(dir) * 0.09)
+                .rotate(self.chase)
+                .normalize();
+        }
     }
 
     fn eliminate(&mut self) {
