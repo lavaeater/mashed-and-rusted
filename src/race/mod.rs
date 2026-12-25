@@ -166,6 +166,7 @@ pub struct Race {
     pub pickups: Vec<Pickup>,
     pub shots: Vec<Projectile>,
     pub effects: Vec<Effect>,
+    pub sounds: Vec<&'static str>,
     pub beep: Option<f32>,
     pub round: usize,
     physics: PlanarWorld,
@@ -193,6 +194,7 @@ impl Default for Race {
             pickups: vec![],
             shots: vec![],
             effects: vec![],
+            sounds: vec![],
             beep: None,
             round: 0,
         }
@@ -320,6 +322,9 @@ impl Race {
     }
 
     pub fn tick(&mut self, inputs: [Option<Controls>; 4]) {
+        if matches!(self.phase, Phase::Winner(_)) {
+            self.elapsed += DT;
+        }
         self.shake *= 0.86;
         if matches!(self.phase, Phase::Result(_) | Phase::Winner(_))
             && self.wrecks.iter().any(Option::is_some)
@@ -401,6 +406,7 @@ impl Race {
             let (pos, v) = self.physics.read_motion(&self.bodies[i]);
             let impulse = v - d.velocity;
             if impulse.length() > 4. {
+                self.sounds.push("audio/crash.ogg");
                 self.shake = 0.16;
                 self.effects.push(Effect::blast(pos, 1.4));
                 d.skid = 0.24;
@@ -458,6 +464,7 @@ impl Race {
                     Quat::from_rotation_y(-d.heading),
                     Vec3::new(3., 2., 8.),
                 ));
+                self.sounds.push("audio/crash.ogg");
                 self.shake = 0.38;
                 d.out = true;
                 d.lock = Lock::default();

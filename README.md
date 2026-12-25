@@ -75,7 +75,7 @@ Press **Enter** on the [starting grid](docs/grid.png) for a solo race against th
 
 - `cargo test --workspace` runs the headless checks, including a complete bot match, four local inputs with simulated gamepads, weapon behaviour, lap transitions and Jolt contact response.
 - `cargo run -- --demo` starts a four-bot match. Add `--shot 5 race.png` to capture a frame after five game seconds and exit.
-- The prototype uses planar Jolt collisions with arcade steering, grip and scripted blast arcs. The only audio so far is the start signal. The first playtest should check physical controller dead zones, ice recovery, helicopter reload timing and whether the 32 m cutoff feels fair.
+- The prototype uses planar Jolt collisions with arcade steering, grip and scripted blast arcs. The first playtest should check physical controller dead zones, ice recovery, helicopter reload timing and whether the 32 m cutoff feels fair.
 - Art comes from the supplied [Kenney Racing Kit](assets/kenney_racing-kit/License.txt). The menu and HUD use [Fira Sans Condensed](assets/fonts/OFL.txt).
 
 ### Feedback requested after playtesting
@@ -84,3 +84,4 @@ Press **Enter** on the [starting grid](docs/grid.png) for a solo race against th
 2. Wrecks tumble under Jolt gravity and sink below the water while the pilot takes over. Cones break on contact. Check if impact shake makes it hard to follow the pack.
 3. Run `cargo run -- --highline` for the second circuit. The gold-edged shortcut cuts across the northern bend. The striped bridge crest launches cars above 10 m/s. The tunnel has an open ribbed roof for visibility. Track rows in assets/tracks give X, Z, height and half-width in metres. Rebuild after edits. Check whether the shortcut pays for the risk.
 4. Bots now look for a shove on straights and time attacks by relative position. Helicopters fly in formation with independent momentum. Check whether the red lock indicator and reload duration give enough warning.
+5. M toggles music. The mix intensifies for the final pair, then drops for slow motion. The original instrumental comes from Sound. Engine and combat effects are synthesized. Check engine levels against the countdown and music.

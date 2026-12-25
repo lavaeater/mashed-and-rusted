@@ -363,6 +363,18 @@ pub fn update(
             }
         }
     }
+    if let Phase::Winner(i) = race.phase {
+        let origin = xyz(race.drivers[i].pos, race.drivers[i].road);
+        for k in 0..110 {
+            let u = (t * 0.49 + k as f32 * 0.723).fract();
+            let p = origin
+                + xyz(
+                    Vec2::from_angle(k as f32 * 2.39) * (1. + u * 9.),
+                    u * (24. - 24. * u),
+                );
+            gizmos.line(p, p + Vec3::new(0.15, 0.28, 0.12), rgb(PAINT[k % 4]));
+        }
+    }
     for e in &race.effects {
         if let Some(end) = e.end {
             gizmos.line(

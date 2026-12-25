@@ -1,4 +1,5 @@
 mod race;
+mod sound;
 mod track;
 mod ui;
 mod view;
@@ -49,7 +50,7 @@ fn main() {
     .insert_resource(race)
     .insert_resource(Time::<Fixed>::from_hz(60.))
     .init_resource::<Seats>()
-    .add_systems(Startup, (view::setup, ui::setup))
+    .add_systems(Startup, (view::setup, ui::setup, sound::setup))
     .add_systems(PreUpdate, lobby.after(InputSystems))
     .add_systems(FixedUpdate, drive)
     .add_systems(
@@ -60,6 +61,8 @@ fn main() {
             view::update,
             view::ordnance,
             ui::update,
+            sound::mix,
+            finish_speed,
             audio,
         ),
     )
@@ -281,4 +284,9 @@ mod tests {
             [Some(Device::Wasd), Some(Device::Arrows), None, None]
         );
     }
+}
+
+fn finish_speed(race: Res<Race>, mut clock: ResMut<Time<Virtual>>) {
+    let slow = matches!(race.phase, Phase::Result(_) | Phase::Winner(_)) && race.elapsed < 0.44;
+    clock.set_relative_speed(if slow { 0.34 } else { 1. });
 }

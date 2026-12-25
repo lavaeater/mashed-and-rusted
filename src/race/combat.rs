@@ -224,6 +224,7 @@ impl Race {
             && input.fire
             && pilot.cooldown <= 0.
         {
+            self.sounds.push("audio/rocket.ogg");
             self.shots.push(Projectile::Missile {
                 pos: pilot.copter_pos(i),
                 dir: (aim - pilot.copter_pos(i))
@@ -256,6 +257,7 @@ impl Race {
         let cooldown = match weapon {
             Weapon::Gun => {
                 if let Some(j) = target {
+                    self.sounds.push("audio/burst.ogg");
                     self.effects.push(Effect::tracer(pos, self.drivers[j].pos));
                     let kick = if d.ammo % 2 == 0 { 1.1 } else { -0.9 };
                     self.drivers[j].hit(2, side * kick, 0.12);
@@ -284,6 +286,7 @@ impl Race {
                 if d.lock.time < d.lock_duration() {
                     return;
                 }
+                self.sounds.push("audio/rocket.ogg");
                 self.shots.push(Projectile::Missile {
                     pos: pos + f * 2.,
                     dir: f,
@@ -293,6 +296,7 @@ impl Race {
                 1.
             }
             Weapon::Shotgun => {
+                self.sounds.push("audio/burst.ogg");
                 for sign in [-1., 1.] {
                     let axis = (side * sign - f * 0.33).normalize();
                     for angle in [-0.55, 0., 0.55] {
@@ -369,6 +373,7 @@ impl Race {
                     (*pos, 5., 55)
                 }
             };
+            self.sounds.push("audio/crash.ogg");
             self.effects.push(Effect::blast(origin, radius));
             for d in self
                 .drivers
