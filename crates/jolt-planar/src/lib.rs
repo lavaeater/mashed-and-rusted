@@ -19,7 +19,7 @@ pub struct Motion {
 impl Default for PlanarWorld {
     fn default() -> Self {
         let settings = WorldSettings::default()
-            .gravity(Vec3::ZERO.into())
+            .gravity((Vec3::NEG_Y * 22.).into())
             .worker_threads(1);
         Self(PhysicsWorld::new(settings).expect("valid Jolt world settings"))
     }
@@ -141,4 +141,25 @@ fn native_suspension_acceleration_baseline() {
     let distance = world.body(id).unwrap().position().z;
     println!("Native Jolt distance after 4 s: {distance:.1} m");
     assert!(distance > 1.);
+}
+
+impl PlanarWorld {
+    /// Release a wreck with all six degrees of freedom into the same world.
+    pub fn wreck(&mut self, position: Vec3, velocity: Vec3, rotation: Quat, spin: Vec3) -> Body {
+        let shape = Shape::new_box(Vec3::new(0.95, 0.5, 1.9).into()).unwrap();
+        let settings = BodySettings::new_dynamic()
+            .mass(1000.)
+            .position(position.into())
+            .rotation(rotation.into())
+            .linear_velocity(velocity.into())
+            .angular_velocity(spin.into());
+        Body(self.0.create_body(&shape, &settings).unwrap())
+    }
+    pub fn pose(&self, id: &Body) -> (Vec3, Quat) {
+        let body = self.0.body(id.0).unwrap();
+        (body.position().into(), body.rotation().into())
+    }
+    pub fn remove(&mut self, id: Body) {
+        self.0.remove_body(id.0).unwrap();
+    }
 }

@@ -145,6 +145,9 @@ impl Driver {
 
 #[derive(Resource)]
 pub struct Race {
+    pub wrecks: [Option<Body>; 4],
+    pub props: Vec<Option<Vec2>>,
+    pub shake: f32,
     pub chase: Vec2,
     pub phase: Phase,
     pub elapsed: f32,
@@ -171,6 +174,9 @@ impl Default for Race {
             track,
             physics,
             bodies,
+            wrecks: default(),
+            props: vec![],
+            shake: 0.,
             chase: Vec2::NEG_Y,
             phase: Phase::Lobby,
             elapsed: 0.,
@@ -196,7 +202,25 @@ impl Race {
         }
     }
 
+    pub fn wreck_pose(&self, i: usize) -> Option<(Vec3, Quat)> {
+        self.wrecks[i].as_ref().map(|body| self.physics.pose(body))
+    }
     fn grid(&mut self, start: f32) {
+        for wreck in &mut self.wrecks {
+            if let Some(body) = wreck.take() {
+                self.physics.remove(body);
+            }
+        }
+        self.shake = 0.;
+        self.props = (0..24)
+            .map(|k| {
+                Some(
+                    self.track
+                        .at((k as f32 + 0.5) * self.track.length / 24.)
+                        .lane(if k % 2 == 0 { 7.3 } else { -7.3 }),
+                )
+            })
+            .collect();
         self.drivers =
             std::array::from_fn(|i| Driver::new(&self.track, start, LANES[(i + self.round) % 4]));
         self.shots.clear();
@@ -257,6 +281,19 @@ impl Race {
     }
 
     pub fn tick(&mut self, inputs: [Option<Controls>; 4]) {
+        self.shake *= 0.86;
+        if matches!(self.phase, Phase::Result(_) | Phase::Winner(_))
+            && self.wrecks.iter().any(Option::is_some)
+        {
+            self.physics.step(DT);
+        }
+        for wreck in &mut self.wrecks {
+            if let Some(body) = wreck.as_ref()
+                && self.physics.pose(body).0.y < -6.
+            {
+                self.physics.remove(wreck.take().unwrap());
+            }
+        }
         self.effects.retain_mut(|e| {
             e.life -= DT;
             e.life > 0.
@@ -325,6 +362,8 @@ impl Race {
             let (pos, v) = self.physics.read_motion(&self.bodies[i]);
             let impulse = v - d.velocity;
             if impulse.length() > 4. {
+                self.shake = 0.16;
+                self.effects.push(Effect::blast(pos, 1.4));
                 d.skid = 0.24;
                 d.spin += impulse.dot(d.forward().perp()) * 0.22;
             }
@@ -332,6 +371,18 @@ impl Race {
             d.velocity = v;
             let (s, offset) = self.track.project(pos, d.progress);
             d.progress = s;
+            for prop in &mut self.props {
+                if let Some(p) = *prop
+                    && d.air <= 0.
+                    && p.distance(pos) < 1.55
+                {
+                    *prop = None;
+                    d.velocity *= 0.89;
+                    self.effects.push(Effect::blast(p, 2.));
+                    self.shake = 0.12;
+                }
+            }
+
             if offset > EDGE && d.air <= 0. {
                 d.hp = 0;
             }
@@ -354,8 +405,16 @@ impl Race {
             .map(|d| d.progress)
             .fold(f32::NEG_INFINITY, f32::max);
         let centre = self.track.at(if best.is_finite() { best } else { 0. }).pos;
-        for d in &mut self.drivers {
+        for (i, d) in self.drivers.iter_mut().enumerate() {
             if !d.out && (d.hp <= 0 || best - d.progress > GAP) {
+                let v = d.velocity * 0.72;
+                self.wrecks[i] = Some(self.physics.wreck(
+                    Vec3::new(d.pos.x, 1.8 + d.height(), d.pos.y),
+                    Vec3::new(v.x, 6., v.y),
+                    Quat::from_rotation_y(-d.heading),
+                    Vec3::new(3., 2., 8.),
+                ));
+                self.shake = 0.38;
                 d.out = true;
                 d.lock = Lock::default();
                 d.sight = centre;

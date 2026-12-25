@@ -51,6 +51,7 @@ pub fn palette(
 
 #[derive(Component)]
 pub enum Actor {
+    Prop(usize),
     Car(usize),
     Copter(usize),
     Crate(usize),
@@ -91,6 +92,16 @@ pub fn setup(
         red: mats.add(rgb(0xf23015)),
         white: white.clone(),
     });
+    let cone = meshes.add(Cone::new(0.5, 1.25));
+    let orange = mats.add(rgb(0xff6214));
+    for i in 0..24 {
+        commands.spawn((
+            Actor::Prop(i),
+            Mesh3d(cone.clone()),
+            MeshMaterial3d(orange.clone()),
+            Visibility::Hidden,
+        ));
+    }
     let names = [
         "raceCarRed",
         "raceCarOrange",
@@ -220,11 +231,24 @@ pub fn update(
     let (mut cam, mut projection) = camera.into_inner();
     frame(&race, &mut cam, &mut projection, time.delta_secs());
     let t = time.elapsed_secs();
+    cam.translation += Vec3::new((t * 76.).sin(), (t * 94.).cos(), 0.) * race.shake;
     let horizontal = |pos| Isometry3d::new(pos, Quat::from_rotation_x(-FRAC_PI_2));
     for (actor, mut transform, mut vis) in &mut actors {
         *vis = Visibility::Visible;
         match *actor {
+            Actor::Prop(i) => {
+                if let Some(Some(p)) = race.props.get(i) {
+                    transform.translation = xyz(*p, 0.62);
+                } else {
+                    *vis = Visibility::Hidden;
+                }
+            }
             Actor::Car(i) => {
+                if let Some((pos, rot)) = race.wreck_pose(i) {
+                    transform.translation = pos - rot * Vec3::Y * 0.5;
+                    transform.rotation = rot;
+                    continue;
+                }
                 let d = &race.drivers[i];
                 if d.out {
                     *vis = Visibility::Hidden;
@@ -292,7 +316,25 @@ pub fn update(
         if let Some(end) = e.end {
             gizmos.line(xyz(e.pos, 1.), xyz(end, 1.), rgb(0xffdc5d));
         } else {
+            let age = 0.38 - e.life;
             let size = e.radius * (1. - e.life / 0.4);
+            for k in 0..9 {
+                let ray = Vec2::from_angle(k as f32 * 2.4);
+                let p = xyz(
+                    e.pos + ray * age * 10.,
+                    0.4 + age * (5. + (k % 4) as f32) - 12. * age * age,
+                );
+                gizmos.cube(
+                    Transform::from_translation(p)
+                        .with_scale(Vec3::splat(e.life * 0.65))
+                        .with_rotation(Quat::from_rotation_x(age * 17.)),
+                    if k % 2 == 0 {
+                        rgb(0xff6214)
+                    } else {
+                        rgb(0x262231)
+                    },
+                );
+            }
             gizmos.circle(horizontal(xyz(e.pos, 0.24)), size, rgb(0xff9833));
             for i in 0..14 {
                 let v = xyz(Vec2::from_angle(i as f32 * TAU / 14.), (i % 3) as f32 * 0.4);

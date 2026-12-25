@@ -81,3 +81,4 @@ Press **Enter** on the [starting grid](docs/grid.png) for a solo race against th
 ### Feedback requested after playtesting
 
 1. The shared chase camera follows the road tangent with a little lag, even during spins. Try handbrake turns with Left Shift, Right Ctrl or pad X, then countersteer to recover grip. Does the turn rate feel right on ice? The native Jolt four-wheel controller has a separate acceleration test in jolt-planar. The race keeps the arcade handling model for direct control over drifting.
+2. Wrecks tumble under Jolt gravity and sink below the water while the pilot takes over. Cones break on contact. Check if impact shake makes it hard to follow the pack.
