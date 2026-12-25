@@ -142,6 +142,15 @@ fn lobby(
     if !menu && !matches!(race.phase, Phase::Winner(_)) {
         return;
     }
+    if menu
+        && (keys.just_pressed(KeyCode::Tab)
+            || pads
+                .iter()
+                .any(|(_, p)| p.just_pressed(GamepadButton::North)))
+    {
+        race.track = track::Track::load(!race.track.high);
+        race.reset(true);
+    }
     if keys.just_pressed(KeyCode::Backspace) {
         *seats = default();
     }
@@ -270,6 +279,21 @@ mod tests {
         assert_eq!(app.world().resource::<Seats>().0[i], None);
     }
 
+    #[test]
+    fn change_track_keeps_players_and_regrids() {
+        let mut app = App::new();
+        app.init_resource::<Race>()
+            .init_resource::<Seats>()
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_systems(Update, lobby);
+        app.world_mut().resource_mut::<Seats>().join(Device::Arrows);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Tab);
+        app.update();
+        assert!(app.world().resource::<Race>().track.high);
+        assert_eq!(app.world().resource::<Seats>().0[0], Some(Device::Arrows));
+    }
     #[test]
     fn changing_car_skips_other_players_and_wraps() {
         let mut seats = Seats::default();

@@ -58,7 +58,7 @@ We are using bevy 0.20.1 (not added yet), our own UI framework (https://github.c
 
 Use `cargo run` from this directory. The build uses Bevy 0.20.1, the native Jolt toolchain through `oxijolt` and a sibling [Lava UI Builder](https://github.com/lavaeater/lava_ui_builder.git) checkout at `../lava_ui_builder`. On a fresh machine, clone that repository alongside this one. The tested Lava UI revision is `5e119d1a1dbb401570bc31f8e0b61743342a8286`. Keep Cargo.lock for reproducible registry dependencies.
 
-Press **Enter** on the [starting grid](docs/grid.png) for a solo race against three bots. To play locally, use the join controls below before starting. Press the same join control again to switch to the next unclaimed car. **Backspace** clears the grid. **Enter**, **Start** or the yellow Race button begins the match.
+Choose Breakwater or [Highline](docs/highline.png) with **Tab** or **pad Y**. Press **Enter** on the [starting grid](docs/grid.png) for a solo race against three bots. To play locally, use the join controls below before starting. Press the same join control again to switch to the next unclaimed car. **Backspace** clears the grid. **Enter**, **Start** or the yellow Race button begins the match.
 
 | Input | Join or switch | Steer | Accelerate | Brake / reverse | Fire |
 | --- | --- | --- | --- | --- | --- |

@@ -51,6 +51,7 @@ pub fn palette(
 
 #[derive(Component)]
 pub enum Actor {
+    Circuit(bool),
     Mount(usize, f32),
     Prop(usize),
     Car(usize),
@@ -83,6 +84,13 @@ pub fn setup(
         ..default()
     });
     course::spawn(&mut commands, &assets, &mut meshes, &mut mats, &race.track);
+    course::spawn(
+        &mut commands,
+        &assets,
+        &mut meshes,
+        &mut mats,
+        &crate::track::Track::load(!race.track.high),
+    );
     let cube = meshes.add(Cuboid::default());
     let black = mats.add(rgb(0x182338));
     let gold = mats.add(rgb(0xffb400));
@@ -253,6 +261,11 @@ pub fn update(
     for (actor, mut transform, mut vis) in &mut actors {
         *vis = Visibility::Visible;
         match *actor {
+            Actor::Circuit(high) => {
+                if high != race.track.high {
+                    *vis = Visibility::Hidden;
+                }
+            }
             Actor::Mount(i, sign) => {
                 use crate::race::Weapon;
                 let d = &race.drivers[i];

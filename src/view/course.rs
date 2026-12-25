@@ -177,7 +177,15 @@ pub(super) fn spawn(
     mats: &mut Assets<StandardMaterial>,
     track: &Track,
 ) {
+    let root = commands
+        .spawn((
+            Actor::Circuit(track.high),
+            Transform::default(),
+            Visibility::Hidden,
+        ))
+        .id();
     commands.spawn((
+        ChildOf(root),
         Mesh3d(meshes.add(Course::default().build(track))),
         MeshMaterial3d(mats.add(StandardMaterial {
             cull_mode: None,
@@ -210,6 +218,7 @@ pub(super) fn spawn(
             (size * 0.85, -0.75, 0.3, &grass),
         ] {
             commands.spawn((
+                ChildOf(root),
                 Mesh3d(island.clone()),
                 MeshMaterial3d(mat.clone()),
                 Transform::from_translation(xyz(p, y)).with_scale(Vec3::new(radius, h, radius)),
@@ -223,6 +232,7 @@ pub(super) fn spawn(
                 "treeLarge"
             };
             model(
+                root,
                 commands,
                 assets,
                 name,
@@ -235,6 +245,7 @@ pub(super) fn spawn(
     let deck = meshes.add(Cuboid::new(10., 3., 41.));
     for side in [-1., 1.] {
         commands.spawn((
+            ChildOf(root),
             Mesh3d(deck.clone()),
             MeshMaterial3d(stone.clone()),
             Transform::from_xyz(13.45 * side, -1.6, 0.),
@@ -248,6 +259,7 @@ pub(super) fn spawn(
                     "barrierWhite"
                 };
                 model(
+                    root,
                     commands,
                     assets,
                     name,
@@ -266,6 +278,7 @@ pub(super) fn spawn(
                 "pitsGarage"
             };
             model(
+                root,
                 commands,
                 assets,
                 name,
@@ -281,6 +294,7 @@ pub(super) fn spawn(
                 _ => "flagGreen",
             };
             model(
+                root,
                 commands,
                 assets,
                 name,
@@ -294,6 +308,7 @@ pub(super) fn spawn(
 
 // Most kit scenes have a common export translation. Buildings also have a corner pivot.
 fn model(
+    root: Entity,
     commands: &mut Commands,
     assets: &AssetServer,
     name: &str,
@@ -307,6 +322,7 @@ fn model(
     }
     let rot = Quat::from_rotation_y(yaw);
     commands.spawn((
+        ChildOf(root),
         kit(assets, name),
         Transform::from_translation(pos + rot * correction * scale)
             .with_scale(Vec3::splat(scale))

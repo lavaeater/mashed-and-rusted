@@ -21,6 +21,7 @@ pub enum Panel {
 
 #[derive(Component)]
 pub enum Field {
+    Selector,
     Roster(usize),
     Score(usize),
     Equipment(usize),
@@ -48,7 +49,7 @@ impl Fonts {
     }
 }
 
-pub fn setup(race: Res<Race>, commands: Commands, assets: Res<AssetServer>) {
+pub fn setup(commands: Commands, assets: Res<AssetServer>) {
     let font = Fonts {
         display: assets.load("fonts/FiraSansCondensed-HeavyItalic.otf"),
         body: assets.load("fonts/FiraSansCondensed-SemiBold.otf"),
@@ -81,16 +82,7 @@ pub fn setup(race: Res<Race>, commands: Commands, assets: Res<AssetServer>) {
                     });
                 }
                 line.with_child(|t| {
-                    t.insert_bundle(font.text(
-                        if race.track.high {
-                            "  HIGHLINE    /    CIRCUIT  02"
-                        } else {
-                            "  BREAKWATER    /    CIRCUIT  01"
-                        },
-                        17.,
-                        MUTED,
-                        false,
-                    ));
+                    t.insert_bundle((Field::Selector, font.text("", 17., MUTED, false)));
                 });
             });
             brand.with_child(|t| {
@@ -352,6 +344,14 @@ pub fn update(
     }
     for (field, mut text) in &mut labels {
         let value = match *field {
+            Field::Selector => format!(
+                "  {}   /   TAB OR PAD Y TO SWITCH",
+                if race.track.high {
+                    "HIGHLINE"
+                } else {
+                    "BREAKWATER"
+                }
+            ),
             Field::Message => message.clone(),
             Field::Roster(i) => match seats.0[i] {
                 Some(Device::Wasd) => "WASD".to_owned(),
