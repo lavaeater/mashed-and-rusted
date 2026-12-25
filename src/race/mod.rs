@@ -1,0 +1,440 @@
+mod combat;
+
+use crate::track::{EDGE, LANES, Surface, Track};
+use bevy::prelude::*;
+pub use combat::{Effect, Pickup, Projectile, Weapon};
+use jolt_planar::{Body, Motion, PlanarWorld};
+
+pub const DT: f32 = 1. / 60.;
+pub const GOAL: u8 = 5;
+const GAP: f32 = 32.;
+pub const NAMES: [&str; 4] = ["Viper", "Comet", "Bison", "Ghost"];
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Phase {
+    Lobby,
+    Countdown,
+    Racing,
+    Result(Option<usize>),
+    Winner(usize),
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Controls {
+    pub steer: f32,
+    pub gas: f32,
+    pub brake: f32,
+    pub fire: bool,
+    pub aim: Vec2,
+}
+
+#[derive(Default, Clone, Copy)]
+pub struct Lock {
+    pub target: Option<usize>,
+    pub time: f32,
+}
+
+pub struct Driver {
+    pub pos: Vec2,
+    pub velocity: Vec2,
+    pub heading: f32,
+    pub progress: f32,
+    pub out: bool,
+    pub sight: Vec2,
+    pub lock: Lock,
+    pub hp: i32,
+    pub weapon: Option<Weapon>,
+    pub ammo: u8,
+    pub cooldown: f32,
+    pub boost: f32,
+    pub air: f32,
+    pub skid: f32,
+    spin: f32,
+    gas_held: bool,
+}
+
+impl Driver {
+    fn new(track: &Track, distance: f32, lane: f32) -> Self {
+        let start = track.at(distance);
+        Self {
+            pos: start.lane(lane),
+            velocity: Vec2::ZERO,
+            heading: Vec2::NEG_Y.angle_to(start.dir),
+            progress: distance,
+            out: false,
+            sight: Vec2::ZERO,
+            lock: Lock::default(),
+            hp: 100,
+            weapon: None,
+            ammo: 0,
+            cooldown: 0.,
+            boost: 0.,
+            air: 0.,
+            skid: 0.,
+            spin: 0.,
+            gas_held: false,
+        }
+    }
+
+    pub fn forward(&self) -> Vec2 {
+        Vec2::from_angle(self.heading).rotate(Vec2::NEG_Y)
+    }
+
+    pub fn height(&self) -> f32 {
+        16. * self.air * (1. - self.air)
+    }
+
+    fn drive(&mut self, i: usize, input: Controls, surface: Surface) {
+        let acceleration = [14., 17., 12., 15.][i];
+        let top = [29., 26., 30., 27.5][i];
+        let grip = surface.grip() * [1., 0.92, 0.87, 1.18][i];
+        self.cooldown = (self.cooldown - DT).max(0.);
+        self.boost = (self.boost - DT).max(0.);
+        self.air = (self.air - DT).max(0.);
+        self.skid = (self.skid - DT).max(0.);
+        self.heading += self.spin * DT;
+        self.spin *= 0.94;
+        if self.air > 0. {
+            return;
+        }
+        let control = if self.skid > 0. { 0.24 } else { 1. };
+        let speed = self.velocity.dot(self.forward());
+        let steer =
+            input.steer * (speed.abs() / 4.).clamp(0.18, 1.) * if speed < -0.5 { -1. } else { 1. };
+        self.heading += steer * (2.65 - speed.abs() * 0.03) * DT * control;
+        let fwd = self.forward();
+        let side = fwd.perp();
+        let throttle = input.gas * acceleration * if self.boost > 0. { 1.75 } else { 1. };
+        let brake = input.brake * if speed > 0. { 24. } else { 9. };
+        let drag = if surface == Surface::Gravel {
+            0.24
+        } else {
+            0.11
+        };
+        self.velocity += fwd * (throttle - brake) * DT * control;
+        self.velocity -= side * self.velocity.dot(side) * (grip * DT * control);
+        self.velocity *= 1. - drag * DT;
+        self.velocity = self
+            .velocity
+            .clamp_length_max(if speed < 0. { 9. } else { top });
+    }
+}
+
+#[derive(Resource)]
+pub struct Race {
+    pub phase: Phase,
+    pub elapsed: f32,
+    pub track: Track,
+    pub drivers: [Driver; 4],
+    pub scores: [u8; 4],
+    pub pickups: Vec<Pickup>,
+    pub shots: Vec<Projectile>,
+    pub effects: Vec<Effect>,
+    pub beep: Option<f32>,
+    pub round: usize,
+    physics: PlanarWorld,
+    bodies: [Body; 4],
+}
+
+impl Default for Race {
+    fn default() -> Self {
+        let track = Track::breakwater();
+        let mut physics = PlanarWorld::default();
+        let bodies = [1060., 900., 1370., 1000.]
+            .map(|mass| physics.add_box(Vec3::new(1.95, 1.05, 3.8), mass));
+        Self {
+            drivers: LANES.map(|lane| Driver::new(&track, 0., lane)),
+            track,
+            physics,
+            bodies,
+            phase: Phase::Lobby,
+            elapsed: 0.,
+            scores: [0; 4],
+            pickups: vec![],
+            shots: vec![],
+            effects: vec![],
+            beep: None,
+            round: 0,
+        }
+    }
+}
+
+impl Race {
+    pub fn reset(&mut self, lobby: bool) {
+        self.scores = [0; 4];
+        self.round = 0;
+        self.grid(0.);
+        if lobby {
+            self.phase = Phase::Lobby;
+            self.beep = None;
+            self.pickups.clear();
+        }
+    }
+
+    fn grid(&mut self, start: f32) {
+        self.drivers =
+            std::array::from_fn(|i| Driver::new(&self.track, start, LANES[(i + self.round) % 4]));
+        self.shots.clear();
+        self.effects.clear();
+        self.place_pickups(start);
+        self.phase = Phase::Countdown;
+        self.elapsed = 0.;
+        self.beep = Some(440.);
+        self.round += 1;
+    }
+
+    pub fn leader(&self) -> Option<usize> {
+        (0..4).filter(|&i| !self.drivers[i].out).max_by(|&a, &b| {
+            self.drivers[a]
+                .progress
+                .total_cmp(&self.drivers[b].progress)
+        })
+    }
+
+    pub fn pack_bounds(&self) -> (Vec2, Vec2) {
+        let mut min = Vec2::splat(f32::INFINITY);
+        let mut max = -min;
+        for d in self.drivers.iter().filter(|d| !d.out) {
+            min = min.min(d.pos);
+            max = max.max(d.pos);
+        }
+        (min, max)
+    }
+
+    fn bot(&self, i: usize) -> Controls {
+        let d = &self.drivers[i];
+        if d.out {
+            return Controls {
+                fire: d.cooldown <= 0. && self.elapsed > 5.,
+                ..default()
+            };
+        }
+        let speed = d.velocity.length();
+        let look = self.track.at(d.progress + 6. + speed * 0.36);
+        let lane = LANES[(i + self.round - 1) % 4] * 0.81;
+        let aim = look.lane(lane) - d.pos;
+        let angle = d.forward().angle_to(aim);
+        let turn = look
+            .dir
+            .angle_to(self.track.at(look.distance + 14.).dir)
+            .abs();
+        let grip = self.track.surface(look.distance).grip();
+        let desired = (25. + (i as f32 - 1.5) * 0.8 - turn * 10. - (10. - grip) * 0.78).max(12.);
+        let ready = self.phase == Phase::Racing && self.elapsed > 0.06 * i as f32 + 0.07;
+        Controls {
+            steer: (angle * 2.4).clamp(-1., 1.),
+            gas: if ready && speed < desired { 1. } else { 0. },
+            brake: if speed > desired + 2. { 0.6 } else { 0. },
+            fire: d.cooldown <= 0.,
+            ..default()
+        }
+    }
+
+    pub fn tick(&mut self, inputs: [Option<Controls>; 4]) {
+        self.effects.retain_mut(|e| {
+            e.life -= DT;
+            e.life > 0.
+        });
+        if matches!(self.phase, Phase::Lobby | Phase::Winner(_)) {
+            return;
+        }
+        let before = self.elapsed;
+        self.elapsed += DT;
+        let controls = std::array::from_fn::<_, 4, _>(|i| inputs[i].unwrap_or_else(|| self.bot(i)));
+        match self.phase {
+            Phase::Countdown => {
+                if self.elapsed.floor() > before.floor() {
+                    self.beep = Some(440.);
+                }
+                for (d, c) in self.drivers.iter_mut().zip(controls) {
+                    if c.gas > 0.25 && !d.gas_held && self.elapsed >= 2.88 {
+                        d.boost = 0.8;
+                    }
+                    d.gas_held = c.gas > 0.25;
+                }
+                if self.elapsed >= 3. {
+                    self.phase = Phase::Racing;
+                    self.elapsed = 0.;
+                    self.beep = Some(880.);
+                }
+                return;
+            }
+            Phase::Result(winner) => {
+                if self.elapsed >= 2.4 {
+                    let start =
+                        winner.map_or(self.drivers[0].progress, |i| self.drivers[i].progress);
+                    self.grid(start);
+                }
+                return;
+            }
+            Phase::Racing => {}
+            _ => return,
+        }
+
+        for (i, d) in self.drivers.iter_mut().enumerate() {
+            let input = controls[i];
+            if !d.out {
+                if self.elapsed < 0.16 && input.gas > 0.25 && !d.gas_held {
+                    d.boost = 0.8;
+                }
+                d.gas_held = input.gas > 0.25;
+                d.drive(i, input, self.track.surface(d.progress));
+            }
+            self.physics.set_motion(
+                &self.bodies[i],
+                Motion {
+                    position: d.pos,
+                    velocity: if d.out { Vec2::ZERO } else { d.velocity },
+                    heading: d.heading,
+                    elevation: if d.out {
+                        -5. - i as f32 * 2.
+                    } else {
+                        d.height()
+                    },
+                },
+            );
+        }
+        self.physics.step(DT);
+        for (i, d) in self.drivers.iter_mut().enumerate().filter(|(_, d)| !d.out) {
+            let (pos, v) = self.physics.read_motion(&self.bodies[i]);
+            let impulse = v - d.velocity;
+            if impulse.length() > 4. {
+                d.skid = 0.24;
+                d.spin += impulse.dot(d.forward().perp()) * 0.22;
+            }
+            d.pos = pos;
+            d.velocity = v;
+            let (s, offset) = self.track.project(pos, d.progress);
+            d.progress = s;
+            if offset > EDGE && d.air <= 0. {
+                d.hp = 0;
+            }
+        }
+        self.combat(controls, inputs.map(|c| c.is_none()));
+        self.eliminate();
+    }
+
+    fn eliminate(&mut self) {
+        let best = self
+            .drivers
+            .iter()
+            .filter(|d| !d.out && d.hp > 0)
+            .map(|d| d.progress)
+            .fold(f32::NEG_INFINITY, f32::max);
+        let centre = self.track.at(if best.is_finite() { best } else { 0. }).pos;
+        for d in &mut self.drivers {
+            if !d.out && (d.hp <= 0 || best - d.progress > GAP) {
+                d.out = true;
+                d.lock = Lock::default();
+                d.sight = centre;
+                d.cooldown = 1.;
+                self.effects.push(Effect::blast(d.pos, 3.));
+            }
+        }
+        if self.drivers.iter().filter(|d| !d.out).count() <= 1 {
+            let winner = self.leader();
+            self.shots.clear();
+            for d in &mut self.drivers {
+                d.lock = Lock::default();
+            }
+            self.phase = Phase::Result(winner);
+            self.elapsed = 0.;
+            if let Some(i) = winner {
+                self.scores[i] += 1;
+                if self.scores[i] >= GOAL {
+                    self.phase = Phase::Winner(i);
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn early_throttle_misses_boost() {
+        let mut r = Race::default();
+        r.reset(false);
+        while r.phase == Phase::Countdown {
+            let on = Some(Controls {
+                gas: 1.,
+                ..default()
+            });
+            r.tick([
+                on,
+                if r.elapsed > 2.93 {
+                    on
+                } else {
+                    Some(default())
+                },
+                None,
+                None,
+            ]);
+        }
+        assert_eq!(r.drivers[0].boost, 0.);
+        assert!(r.drivers[1].boost > 0.);
+    }
+
+    #[test]
+    fn helicopter_then_one_point_then_new_grid() {
+        let mut r = Race::default();
+        r.reset(false);
+        r.phase = Phase::Racing;
+        r.drivers[0].progress = GAP + 1.;
+        r.drivers[1].progress = 5.;
+        r.eliminate();
+        assert!(r.drivers[2].out && r.drivers[3].out);
+        assert_eq!(r.phase, Phase::Racing);
+        r.drivers[1].hp = 0;
+        r.eliminate();
+        assert_eq!(r.phase, Phase::Result(Some(0)));
+        for _ in 0..150 {
+            r.tick([None; 4]);
+        }
+        assert_eq!(r.scores, [1, 0, 0, 0]);
+        assert_eq!(r.phase, Phase::Countdown);
+        assert!(r.drivers.iter().all(|d| !d.out));
+    }
+
+    #[test]
+    fn grip_controls_lateral_slide() {
+        let mut r = Race::default();
+        let slide = [Surface::Tarmac, Surface::Gravel, Surface::Ice].map(|surface| {
+            let d = &mut r.drivers[0];
+            d.velocity = Vec2::new(8., -10.);
+            for _ in 0..15 {
+                d.drive(0, Controls::default(), surface);
+            }
+            d.velocity.x
+        });
+        assert!(slide[0] < slide[1] && slide[1] < slide[2]);
+    }
+
+    #[test]
+    fn simultaneous_wipeout_does_not_award_a_point() {
+        let mut r = Race::default();
+        r.reset(false);
+        r.phase = Phase::Racing;
+        for car in &mut r.drivers {
+            car.hp = 0;
+        }
+        r.eliminate();
+        assert_eq!(r.phase, Phase::Result(None));
+        assert_eq!(r.scores, [0; 4]);
+    }
+
+    #[test]
+    fn bots_finish_a_match() {
+        let mut r = Race::default();
+        r.reset(false);
+        for _ in 0..60 * 600 {
+            r.tick([None; 4]);
+            if let Phase::Winner(i) = r.phase {
+                assert_eq!(r.scores[i], GOAL);
+                return;
+            }
+        }
+        panic!("no winner after 10 minutes: {:?}", r.scores);
+    }
+}
