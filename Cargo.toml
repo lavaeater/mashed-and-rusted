@@ -4,15 +4,18 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-bevy = { version = "=0.20.1", features = ["wayland", "bevy_feathers"] }
+bevy = { version = "=0.20.1", features = ["wayland", "3d", "ui", "bevy_feathers", "webp"] }
 lava_ui_builder = { path = "../lava_ui_builder" }
 jolt-planar = { path = "crates/jolt-planar" }
 
-[profile.dev]
-debug = 0
-
+# Same Bevy features and profiles as ../aliens-vs-suburbia. Compiler flags and features are part
+# of the kache cache key, so changing them here rebuilds every affected dependency.
 [profile.dev.package."*"]
-opt-level = 2
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "thin"
 
 [workspace]
 members = ["crates/jolt-planar"]
