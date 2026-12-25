@@ -14,6 +14,9 @@ fn main() {
         race.track = track::Track::load(true);
         race.reset(true);
     }
+    if let Some(seed) = std::env::args().skip_while(|a| a != "--seed").nth(1) {
+        race.seed = seed.parse().expect("integer seed");
+    }
     if demo {
         race.reset(false);
     }

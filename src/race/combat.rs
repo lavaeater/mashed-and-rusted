@@ -49,6 +49,7 @@ pub enum Projectile {
         age: f32,
     },
     Missile {
+        pilot: bool,
         pos: Vec2,
         dir: Vec2,
         target: usize,
@@ -226,6 +227,7 @@ impl Race {
         {
             self.sounds.push("audio/rocket.ogg");
             self.shots.push(Projectile::Missile {
+                pilot: true,
                 pos: pilot.copter_pos(i),
                 dir: (aim - pilot.copter_pos(i))
                     .try_normalize()
@@ -233,6 +235,7 @@ impl Race {
                 target,
                 age: 0.,
             });
+            self.shots_fired[5] += 1;
             pilot.lock = Lock::default();
             pilot.cooldown = if bot { 7. } else { 3. };
         }
@@ -260,6 +263,7 @@ impl Race {
                     self.sounds.push("audio/burst.ogg");
                     self.effects.push(Effect::tracer(pos, self.drivers[j].pos));
                     let kick = if d.ammo % 2 == 0 { 1.1 } else { -0.9 };
+                    self.hits[0] += 1;
                     self.drivers[j].hit(2, side * kick, 0.12);
                 }
                 0.1
@@ -288,6 +292,7 @@ impl Race {
                 }
                 self.sounds.push("audio/rocket.ogg");
                 self.shots.push(Projectile::Missile {
+                    pilot: false,
                     pos: pos + f * 2.,
                     dir: f,
                     target,
@@ -312,6 +317,7 @@ impl Race {
                             && delta.length() < 10.
                             && delta.normalize_or_zero().dot(axis) > 0.80
                         {
+                            self.hits[4] += 1;
                             other.hit(13, axis * 5.5, 0.48);
                         }
                     }
@@ -320,6 +326,7 @@ impl Race {
             }
         };
         let d = &mut self.drivers[i];
+        self.shots_fired[weapon as usize] += 1;
         d.cooldown = cooldown;
         d.ammo -= 1;
         if d.ammo == 0 {
@@ -330,7 +337,7 @@ impl Race {
 
     fn ordnance(&mut self) {
         self.shots.retain_mut(|shot| {
-            let (origin, radius, damage) = match shot {
+            let (origin, radius, damage, index) = match shot {
                 Projectile::Mine { pos, age } => {
                     *age += DT;
                     if *age < 1.
@@ -340,7 +347,7 @@ impl Race {
                     {
                         return *age < 40.;
                     }
-                    (*pos, 4.5, 28)
+                    (*pos, 4.5, 28, 1)
                 }
                 Projectile::Barrel { pos, velocity, age } => {
                     *age += DT;
@@ -348,12 +355,13 @@ impl Race {
                     if *age < 1. {
                         return true;
                     }
-                    (*pos, 8., 40)
+                    (*pos, 8., 40, 2)
                 }
                 Projectile::Missile {
                     pos,
                     dir,
                     target,
+                    pilot,
                     age,
                 } => {
                     *age += DT;
@@ -370,7 +378,7 @@ impl Race {
                     if pos.distance(victim.pos) > 2. {
                         return true;
                     }
-                    (*pos, 5., 55)
+                    (*pos, 5., 55, if *pilot { 5 } else { 3 })
                 }
             };
             self.sounds.push("audio/crash.ogg");
@@ -380,6 +388,7 @@ impl Race {
                 .iter_mut()
                 .filter(|d| !d.out && d.pos.distance(origin) < radius)
             {
+                self.hits[index] += 1;
                 let away = (d.pos - origin).try_normalize().unwrap_or(-d.forward());
                 d.hit(damage, away * 5. - d.velocity * 0.28, 1.15);
                 d.air = 1.;

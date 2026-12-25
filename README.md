@@ -85,3 +85,15 @@ Press **Enter** on the [starting grid](docs/grid.png) for a solo race against th
 3. Run `cargo run -- --highline` for the second circuit. The gold-edged shortcut cuts across the northern bend. The striped bridge crest launches cars above 10 m/s. The tunnel has an open ribbed roof for visibility. Track rows in assets/tracks give X, Z, height and half-width in metres. Rebuild after edits. Check whether the shortcut pays for the risk.
 4. Bots now look for a shove on straights and time attacks by relative position. Helicopters fly in formation with independent momentum. Check whether the red lock indicator and reload duration give enough warning.
 5. M toggles music. The mix intensifies for the final pair, then drops for slow motion. The original instrumental comes from Sound. Engine and combat effects are synthesized. Check engine levels against the countdown and music.
+6. Compare your races with the bot baseline below. Which cars feel too strong in a human match?
+
+### Replaying the balance sweep
+
+Run `cargo run --manifest-path crates/playtest/Cargo.toml -- 100` for seeds 1–100 on both tracks. This separate tool needs the sibling `../aliens-vs-suburbia/vendor/bevy_playtest` checkout. It batches 240 fixed ticks per harness frame and checks for nonfinite motion, reported violations and matches exceeding eight simulated minutes. Game bots drive the cars. The seed varies reaction times and target speeds. Replay a seed with `cargo run -- --demo --seed 15` and add `--highline` for circuit two.
+
+| Initial sweep | Viper wins | Comet | Bison | Ghost | Rounds | Racing seconds per round | Falls |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Breakwater | 29 | 18 | 37 | 16 | 1178 | 12.06 | 1641 |
+| Highline | 34 | 20 | 34 | 12 | 1218 | 12.02 | 1901 |
+
+The shot and hit arrays report gun, mines, barrels, seeker, shotgun and helicopter in order. Gun counts include spent rounds without a target. Area hits count every affected car, including the owner. The first run recorded just 40 mine hits from 2,371 drops. Drivers often reached the mine before it armed.

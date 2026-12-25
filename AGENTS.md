@@ -11,3 +11,4 @@
 - For visual checks use `cargo run -- --shot 2 /tmp/grid.png` and `cargo run -- --demo --shot 5 /tmp/race.png`. The timer uses game time. Keep the four cars visible in the lobby and match the HUD colours to the GLB materials.
 - The first balance pass uses a 32 m gap, first to five and two rows of four boxes. Playtest corner exits on ice, how easy it is to escape helicopter fire and how readable the gap is during contact.
 - Scope formatting to the two workspace packages. Cargo's `fmt --all` also traverses the separate Lava UI checkout.
+- Check both circuits with the isolated bevy_playtest runner in crates/playtest. Use the same seeds before and after balance changes. Keep the one-second mine fuse and other rules in the spec consistent for humans and bots.

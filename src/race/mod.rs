@@ -157,6 +157,9 @@ pub struct Race {
     pub wrecks: [Option<Body>; 4],
     pub props: Vec<Option<Vec2>>,
     pub shake: f32,
+    pub seed: u32,
+    pub shots_fired: [u32; 6],
+    pub hits: [u32; 6],
     pub chase: Vec2,
     pub phase: Phase,
     pub elapsed: f32,
@@ -187,6 +190,9 @@ impl Default for Race {
             wrecks: default(),
             props: vec![],
             shake: 0.,
+            seed: 0,
+            shots_fired: [0; 6],
+            hits: [0; 6],
             chase: Vec2::NEG_Y,
             phase: Phase::Lobby,
             elapsed: 0.,
@@ -203,6 +209,8 @@ impl Default for Race {
 
 impl Race {
     pub fn reset(&mut self, lobby: bool) {
+        self.shots_fired = [0; 6];
+        self.hits = [0; 6];
         self.scores = [0; 4];
         self.round = 0;
         self.grid(0.);
@@ -311,7 +319,23 @@ impl Race {
         }
         let grip = self.track.surface(look.distance).grip();
         let desired = (25. + (i as f32 - 1.5) * 0.8 - turn * 10. - (10. - grip) * 0.78).max(12.);
-        let ready = self.phase == Phase::Racing && self.elapsed > 0.06 * i as f32 + 0.07;
+        // Reproducible differences in reaction time and pace for balance runs.
+        let noise = self
+            .seed
+            .wrapping_mul(2654435761)
+            .rotate_left((self.round + i * 8) as u32);
+        let reaction = if self.seed == 0 {
+            0.06 * i as f32 + 0.07
+        } else {
+            0.04 + (noise & 255) as f32 * 0.001
+        };
+        let desired = desired
+            + if self.seed == 0 {
+                0.
+            } else {
+                ((noise >> 8) & 255) as f32 / 100. - 1.275
+            };
+        let ready = self.phase == Phase::Racing && self.elapsed > reaction;
         Controls {
             steer: (angle * 2.4).clamp(-1., 1.),
             gas: if ready && speed < desired { 1. } else { 0. },

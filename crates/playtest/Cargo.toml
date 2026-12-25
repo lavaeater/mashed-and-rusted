@@ -1,0 +1,18 @@
+[workspace]
+
+[package]
+name = "race-playtest"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+bevy = { version = "=0.20.1", default-features = false, features = ["std", "multi_threaded"] }
+bevy_playtest = { path = "../../../aliens-vs-suburbia/vendor/bevy_playtest", default-features = false, features = ["in-process"] }
+jolt-planar = { path = "../jolt-planar" }
+serde_json = "1"
+
+[profile.dev]
+debug = 0
+
+[profile.dev.package.race-playtest]
+opt-level = 3
